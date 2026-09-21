@@ -1694,6 +1694,12 @@ include 'includes/header.php';
                         <?php foreach ($reading_sets_to_show as $reading_index => $reading_set): ?>
                             <?php $reading_set_id = (int) ($reading_set['id'] ?? 0); ?>
                             <div class="service-card-reading-set<?php echo $reading_index > 0 ? ' service-card-reading-set-secondary' : ''; ?>">
+                                <?php $old_testament = oflc_clean_reading_text($reading_set['old_testament'] ?? null); ?>
+                                <?php $epistle = oflc_clean_reading_text($reading_set['epistle'] ?? null); ?>
+                                <?php $gospel = oflc_clean_reading_text($reading_set['gospel'] ?? null); ?>
+                                <?php if ($old_testament !== ''): ?>
+                                    <div><?php echo htmlspecialchars($old_testament, ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php endif; ?>
                                 <?php $psalm_text = oflc_clean_reading_text($reading_set['psalm'] ?? null, true); ?>
                                 <?php if ($psalm_text !== '' && $reading_set_id > 0): ?>
                                     <label class="service-card-reading-psalm">
@@ -1706,12 +1712,6 @@ include 'includes/header.php';
                                         >
                                         <span><?php echo htmlspecialchars($psalm_text, ENT_QUOTES, 'UTF-8'); ?></span>
                                     </label>
-                                <?php endif; ?>
-                                <?php $old_testament = oflc_clean_reading_text($reading_set['old_testament'] ?? null); ?>
-                                <?php $epistle = oflc_clean_reading_text($reading_set['epistle'] ?? null); ?>
-                                <?php $gospel = oflc_clean_reading_text($reading_set['gospel'] ?? null); ?>
-                                <?php if ($old_testament !== ''): ?>
-                                    <div><?php echo htmlspecialchars($old_testament, ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
                                 <?php if ($epistle !== ''): ?>
                                     <div><?php echo htmlspecialchars($epistle, ENT_QUOTES, 'UTF-8'); ?></div>
@@ -1747,8 +1747,8 @@ include 'includes/header.php';
                                             <?php endforeach; ?>
                                         </select>
                                     <?php endif; ?>
-                                    <input type="text" class="service-card-text update-service-reading-input" name="new_reading_set_<?php echo $draft_index; ?>_psalm" value="<?php echo htmlspecialchars((string) ($draft['psalm'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="Psalm">
                                     <input type="text" class="service-card-text update-service-reading-input" name="new_reading_set_<?php echo $draft_index; ?>_old_testament" value="<?php echo htmlspecialchars((string) ($draft['old_testament'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="Old Testament">
+                                    <input type="text" class="service-card-text update-service-reading-input" name="new_reading_set_<?php echo $draft_index; ?>_psalm" value="<?php echo htmlspecialchars((string) ($draft['psalm'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="Psalm">
                                     <input type="text" class="service-card-text update-service-reading-input" name="new_reading_set_<?php echo $draft_index; ?>_epistle" value="<?php echo htmlspecialchars((string) ($draft['epistle'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="Epistle">
                                     <input type="text" class="service-card-text update-service-reading-input" name="new_reading_set_<?php echo $draft_index; ?>_gospel" value="<?php echo htmlspecialchars((string) ($draft['gospel'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" placeholder="Gospel">
                                 </div>
@@ -4116,8 +4116,8 @@ window.oflcInitializePlannerUI = function (root) {
     function buildReadingEditorFieldsHtml(draft, index) {
         return '' +
             '<div class="service-card-reading-set update-service-reading-editor">' +
-                '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="psalm" name="new_reading_set_' + index + '_psalm" value="' + escapeHtml((draft && draft.psalm) || '') + '" placeholder="Psalm">' +
                 '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="old_testament" name="new_reading_set_' + index + '_old_testament" value="' + escapeHtml((draft && draft.old_testament) || '') + '" placeholder="Old Testament">' +
+                '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="psalm" name="new_reading_set_' + index + '_psalm" value="' + escapeHtml((draft && draft.psalm) || '') + '" placeholder="Psalm">' +
                 '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="epistle" name="new_reading_set_' + index + '_epistle" value="' + escapeHtml((draft && draft.epistle) || '') + '" placeholder="Epistle">' +
                 '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="gospel" name="new_reading_set_' + index + '_gospel" value="' + escapeHtml((draft && draft.gospel) || '') + '" placeholder="Gospel">' +
             '</div>';
@@ -4176,8 +4176,8 @@ window.oflcInitializePlannerUI = function (root) {
 
             html +=
                     '<div class="service-card-reading-set update-service-reading-editor">' +
-                    '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="psalm" name="new_reading_set_' + index + '_psalm" value="' + escapeHtml(draft.psalm || '') + '" placeholder="Psalm">' +
                     '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="old_testament" name="new_reading_set_' + index + '_old_testament" value="' + escapeHtml(draft.old_testament || '') + '" placeholder="Old Testament">' +
+                    '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="psalm" name="new_reading_set_' + index + '_psalm" value="' + escapeHtml(draft.psalm || '') + '" placeholder="Psalm">' +
                     '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="epistle" name="new_reading_set_' + index + '_epistle" value="' + escapeHtml(draft.epistle || '') + '" placeholder="Epistle">' +
                     '<input type="text" class="service-card-text update-service-reading-input js-new-reading-set-input" data-draft-index="' + index + '" data-draft-field="gospel" name="new_reading_set_' + index + '_gospel" value="' + escapeHtml(draft.gospel || '') + '" placeholder="Gospel">' +
                 '</div>';
@@ -4246,6 +4246,11 @@ window.oflcInitializePlannerUI = function (root) {
 
             html += '<div class="' + classes + '">';
 
+            var oldTestament = (readingSet.old_testament || '').trim();
+            if (oldTestament !== '') {
+                html += '<div>' + escapeHtml(oldTestament) + '</div>';
+            }
+
             if ((readingSet.psalm || '') !== '' && readingSetId !== '') {
                 html +=
                     '<label class="service-card-reading-psalm">' +
@@ -4254,7 +4259,7 @@ window.oflcInitializePlannerUI = function (root) {
                     '</label>';
             }
 
-            Array.prototype.forEach.call(['old_testament', 'epistle', 'gospel'], function (field) {
+            Array.prototype.forEach.call(['epistle', 'gospel'], function (field) {
                 var text = ((readingSet && readingSet[field]) || '').trim();
                 if (text !== '') {
                     html += '<div>' + escapeHtml(text) + '</div>';

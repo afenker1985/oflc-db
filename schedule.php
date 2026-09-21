@@ -129,8 +129,16 @@ function oflc_format_schedule_passion_reading(array $reading): string
     return $body;
 }
 
-function oflc_select_reading_set(array $readingSets, string $serviceDate): ?array
+function oflc_select_reading_set(array $readingSets, string $serviceDate, ?int $selectedReadingSetId = null): ?array
 {
+    if ($selectedReadingSetId !== null && $selectedReadingSetId > 0) {
+        foreach ($readingSets as $readingSet) {
+            if ((int) ($readingSet['id'] ?? 0) === $selectedReadingSetId) {
+                return $readingSet;
+            }
+        }
+    }
+
     if ($readingSets === []) {
         return null;
     }
@@ -698,7 +706,11 @@ if (!$oflcScheduleEmbedded) {
                     $combinedDate = oflc_format_combined_service_date($group);
                     $serviceHymns = oflc_merge_group_hymns($group, $hymnsByService);
                     $calendarId = (int) ($primaryService['liturgical_calendar_id'] ?? 0);
-                    $selectedReadingSet = oflc_select_reading_set($readingSetsByCalendar[$calendarId] ?? [], (string) $primaryService['service_date']);
+                    $selectedReadingSet = oflc_select_reading_set(
+                        $readingSetsByCalendar[$calendarId] ?? [],
+                        (string) $primaryService['service_date'],
+                        isset($primaryService['selected_reading_set_id']) ? (int) $primaryService['selected_reading_set_id'] : null
+                    );
                     $colorClass = oflc_get_liturgical_color_text_class($primaryService['liturgical_color'] ?? null);
                     $colorDisplay = oflc_get_liturgical_color_display($primaryService['liturgical_color'] ?? null);
                     $observanceName = trim((string) ($primaryService['observance_name'] ?? ''));
@@ -748,11 +760,11 @@ if (!$oflcScheduleEmbedded) {
                                 <?php $epistle = $selectedReadingSet !== null ? oflc_clean_reading_text($selectedReadingSet['epistle'] ?? null) : ''; ?>
                                 <?php $gospel = $selectedReadingSet !== null ? oflc_clean_reading_text($selectedReadingSet['gospel'] ?? null) : ''; ?>
                                 <div class="schedule-reading-list">
-                                    <?php if ($psalm !== ''): ?>
-                                        <div><?php echo htmlspecialchars($psalm, ENT_QUOTES, 'UTF-8'); ?></div>
-                                    <?php endif; ?>
                                     <?php if ($oldTestament !== ''): ?>
                                         <div><?php echo htmlspecialchars($oldTestament, ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($psalm !== ''): ?>
+                                        <div><?php echo htmlspecialchars($psalm, ENT_QUOTES, 'UTF-8'); ?></div>
                                     <?php endif; ?>
                                     <?php if ($epistle !== ''): ?>
                                         <div><?php echo htmlspecialchars($epistle, ENT_QUOTES, 'UTF-8'); ?></div>

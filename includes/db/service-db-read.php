@@ -737,6 +737,7 @@ function oflc_service_db_fetch_schedule_services(PDO $pdo, string $sortOrder = '
             s.service_order,
             s.copied_from_service_id,
             s.passion_reading_id,
+            s.selected_reading_set_id,
             s.liturgical_calendar_id,
             lc.name AS observance_name,
             lc.latin_name,
@@ -842,6 +843,7 @@ function oflc_service_db_fetch_reading_sets_by_calendar(PDO $pdo, array $liturgi
     $placeholders = implode(', ', array_fill(0, count($liturgicalCalendarIds), '?'));
     $stmt = $pdo->prepare(
         'SELECT
+            id,
             liturgical_calendar_id,
             set_name,
             year_pattern,
