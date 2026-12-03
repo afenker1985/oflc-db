@@ -21,15 +21,9 @@ require_once __DIR__ . '/includes/service_planner_form.php';
 require_once __DIR__ . '/includes/liturgical_colors.php';
 require_once __DIR__ . '/includes/hymn_layout.php';
 require_once __DIR__ . '/includes/service_schedule_last_updated.php';
-
-function oflc_update_request_value(array $data, string $key, string $default = ''): string
-{
-    if (!isset($data[$key])) {
-        return $default;
-    }
-
-    return trim((string) $data[$key]);
-}
+require_once __DIR__ . '/includes/service_form/request.php';
+require_once __DIR__ . '/includes/service_form/hymn_editor.php';
+require_once __DIR__ . '/includes/service_form/observances.php';
 
 function oflc_update_is_past_service_date(?DateTimeImmutable $serviceDate, ?DateTimeImmutable $today = null): bool
 {
@@ -40,43 +34,6 @@ function oflc_update_is_past_service_date(?DateTimeImmutable $serviceDate, ?Date
     $today = $today instanceof DateTimeImmutable ? $today : new DateTimeImmutable('today');
 
     return $serviceDate < $today;
-}
-
-function oflc_update_get_liturgical_color_display($color): string
-{
-    $color = trim((string) $color);
-
-    return $color === '' ? '' : strtoupper($color);
-}
-
-function oflc_update_get_liturgical_color_text_class($color): string
-{
-    $color = strtolower(trim((string) $color));
-
-    switch ($color) {
-        case 'gold':
-            return 'service-card-color-gold';
-        case 'green':
-            return 'service-card-color-green';
-        case 'violet':
-        case 'purple':
-            return 'service-card-color-violet';
-        case 'blue':
-            return 'service-card-color-blue';
-        case 'rose':
-        case 'pink':
-            return 'service-card-color-rose';
-        case 'scarlet':
-            return 'service-card-color-scarlet';
-        case 'red':
-            return 'service-card-color-red';
-        case 'black':
-            return 'service-card-color-black';
-        case 'white':
-        case '':
-        default:
-            return 'service-card-color-dark';
-    }
 }
 
 function oflc_update_parse_filter_date(string $value): ?DateTimeImmutable
@@ -120,74 +77,6 @@ function oflc_update_group_within_date_range(array $group, ?DateTimeImmutable $s
     return false;
 }
 
-function oflc_update_clean_reading_text($text, bool $removeAntiphon = false): string
-{
-    $text = trim((string) $text);
-    if ($text === '') {
-        return '';
-    }
-
-    $text = preg_replace('/\s*\n\s*/', ' ', $text) ?? $text;
-
-    if ($removeAntiphon) {
-        $text = preg_replace('/\s*\(antiphon:[^)]+\)/i', '', $text) ?? $text;
-    }
-
-    return trim($text);
-}
-
-function oflc_update_find_service_setting_detail(array $serviceSettings, string $input): ?array
-{
-    $normalizedInput = strtolower(trim($input));
-    if ($normalizedInput === '') {
-        return null;
-    }
-
-    foreach ($serviceSettings as $serviceSetting) {
-        $settingName = strtolower(trim((string) ($serviceSetting['setting_name'] ?? '')));
-        $abbreviation = strtolower(trim((string) ($serviceSetting['abbreviation'] ?? '')));
-
-        if ($normalizedInput === $settingName || ($abbreviation !== '' && $normalizedInput === $abbreviation)) {
-            return $serviceSetting;
-        }
-    }
-
-    return null;
-}
-
-function oflc_update_build_service_setting_catalog_payload(array $serviceSettings): array
-{
-    $payload = [
-        'by_id' => [],
-        'name_lookup' => [],
-    ];
-
-    foreach ($serviceSettings as $serviceSetting) {
-        $serviceSettingId = (int) ($serviceSetting['id'] ?? 0);
-        $settingName = trim((string) ($serviceSetting['setting_name'] ?? ''));
-        $abbreviation = trim((string) ($serviceSetting['abbreviation'] ?? ''));
-        $pageNumber = trim((string) ($serviceSetting['page_number'] ?? ''));
-
-        if ($serviceSettingId <= 0 || $settingName === '') {
-            continue;
-        }
-
-        $payload['by_id'][$serviceSettingId] = [
-            'id' => $serviceSettingId,
-            'setting_name' => $settingName,
-            'abbreviation' => $abbreviation,
-            'page_number' => $pageNumber,
-        ];
-
-        $payload['name_lookup'][strtolower($settingName)] = $serviceSettingId;
-        if ($abbreviation !== '' && !isset($payload['name_lookup'][strtolower($abbreviation)])) {
-            $payload['name_lookup'][strtolower($abbreviation)] = $serviceSettingId;
-        }
-    }
-
-    return $payload;
-}
-
 function oflc_update_build_leader_lookup(array $leaders): array
 {
     $lookup = [];
@@ -206,36 +95,6 @@ function oflc_update_build_leader_lookup(array $leaders): array
     return $lookup;
 }
 
-function oflc_update_request_values(array $data, string $key): array
-{
-    if (!isset($data[$key])) {
-        return [];
-    }
-
-    $value = $data[$key];
-    if (!is_array($value)) {
-        $value = [$value];
-    }
-
-    return array_values(array_filter(array_map(static function ($item): string {
-        return trim((string) $item);
-    }, $value), static function (string $item): bool {
-        return $item !== '';
-    }));
-}
-
-function oflc_update_normalize_stanza_text($value): string
-{
-    $value = trim((string) $value);
-    if ($value === '') {
-        return '';
-    }
-
-    $value = preg_replace('/\s+/', ' ', $value) ?? $value;
-
-    return trim($value);
-}
-
 function oflc_update_hymn_rows_match(array $leftRows, array $rightRows): bool
 {
     $normalizeRows = static function (array $rows): array {
@@ -244,122 +103,12 @@ function oflc_update_hymn_rows_match(array $leftRows, array $rightRows): bool
                 'hymn_id' => (int) ($row['hymn_id'] ?? 0),
                 'slot_id' => (int) ($row['slot_id'] ?? 0),
                 'sort_order' => (int) ($row['sort_order'] ?? 0),
-                'stanzas' => oflc_update_normalize_stanza_text($row['stanzas'] ?? ''),
+                'stanzas' => oflc_service_form_normalize_stanza_text($row['stanzas'] ?? ''),
             ];
         }, $rows));
     };
 
     return $normalizeRows($leftRows) === $normalizeRows($rightRows);
-}
-
-function oflc_update_request_stanza_map(array $data, string $key): array
-{
-    $value = $data[$key] ?? [];
-    if (!is_array($value)) {
-        return [];
-    }
-
-    $map = [];
-    foreach ($value as $rowKey => $rowValue) {
-        $normalizedKey = trim((string) $rowKey);
-        if ($normalizedKey === '') {
-            continue;
-        }
-
-        $map[$normalizedKey] = oflc_update_normalize_stanza_text($rowValue);
-    }
-
-    return $map;
-}
-
-function oflc_update_get_passion_cycle_year_for_service_date(?DateTimeImmutable $serviceDate): ?int
-{
-    if (!$serviceDate instanceof DateTimeImmutable) {
-        return null;
-    }
-
-    $year = (int) $serviceDate->format('Y');
-
-    return (($year - 2025) % 4 + 4) % 4 + 1;
-}
-
-function oflc_update_build_small_catechism_lookup(array $options): array
-{
-    $lookup = [];
-
-    foreach ($options as $option) {
-        $id = (int) ($option['id'] ?? 0);
-        if ($id <= 0) {
-            continue;
-        }
-
-        $label = trim((string) ($option['label'] ?? ''));
-        if ($label !== '') {
-            $lookup[strtolower($label)] = $id;
-        }
-
-        $abbreviation = trim((string) ($option['abbreviation'] ?? ''));
-        if ($abbreviation !== '' && !isset($lookup[strtolower($abbreviation)])) {
-            $lookup[strtolower($abbreviation)] = $id;
-        }
-    }
-
-    return $lookup;
-}
-
-function oflc_update_filter_passion_reading_options_for_service_date(array $options, ?DateTimeImmutable $serviceDate): array
-{
-    $cycleYear = oflc_update_get_passion_cycle_year_for_service_date($serviceDate);
-    if ($cycleYear === null) {
-        return $options;
-    }
-
-    $filtered = array_values(array_filter($options, static function (array $option) use ($cycleYear): bool {
-        return (int) ($option['cycle_year'] ?? 0) === $cycleYear;
-    }));
-
-    return $filtered !== [] ? $filtered : $options;
-}
-
-function oflc_update_is_advent_midweek_observance_name(string $name): bool
-{
-    $normalizedName = strtolower(trim($name));
-
-    return $normalizedName !== ''
-        && strpos($normalizedName, 'advent') !== false
-        && (strpos($normalizedName, 'midweek') !== false || strpos($normalizedName, 'midwk') !== false);
-}
-
-function oflc_update_is_lent_midweek_observance_name(string $name): bool
-{
-    $normalizedName = strtolower(trim($name));
-
-    return $normalizedName !== ''
-        && strpos($normalizedName, 'lent') !== false
-        && (strpos($normalizedName, 'midweek') !== false || strpos($normalizedName, 'midwk') !== false);
-}
-
-function oflc_update_parse_hymn_row_order(array $data): array
-{
-    $raw = trim((string) ($data['hymn_row_order'] ?? ''));
-    if ($raw === '') {
-        return [];
-    }
-
-    $decoded = json_decode($raw, true);
-    if (!is_array($decoded)) {
-        return [];
-    }
-
-    $order = [];
-    foreach ($decoded as $key) {
-        $key = trim((string) $key);
-        if ($key !== '') {
-            $order[] = $key;
-        }
-    }
-
-    return array_values(array_unique($order));
 }
 
 function oflc_update_normalize_extra_hymn_rows(array $data): array
@@ -398,7 +147,7 @@ function oflc_update_normalize_extra_hymn_rows(array $data): array
             'key' => $normalizedKey,
             'value' => trim((string) ($values[$normalizedKey] ?? '')),
             'slot_name' => $slotName,
-            'stanzas' => oflc_update_normalize_stanza_text($stanzas[$normalizedKey] ?? ''),
+            'stanzas' => oflc_service_form_normalize_stanza_text($stanzas[$normalizedKey] ?? ''),
         ];
     }
 
@@ -547,37 +296,6 @@ function oflc_update_build_search_payload(array $scheduleGroups): array
     return $payload;
 }
 
-function oflc_update_humanize_logic_key(string $logicKey): string
-{
-    $label = str_replace('_', ' ', $logicKey);
-    $label = ucwords($label);
-    $label = str_replace([' And ', ' Of ', ' Our ', ' The '], [' and ', ' of ', ' our ', ' the '], $label);
-
-    return $label;
-}
-
-function oflc_update_format_short_weekday(DateTimeImmutable $date): string
-{
-    switch ($date->format('w')) {
-        case '0':
-            return 'S';
-        case '1':
-            return 'M';
-        case '2':
-            return 'T';
-        case '3':
-            return 'W';
-        case '4':
-            return 'R';
-        case '5':
-            return 'F';
-        case '6':
-            return 'Sa';
-        default:
-            return '';
-    }
-}
-
 function oflc_update_normalize_selected_reading_set_id($value): ?int
 {
     $value = trim((string) $value);
@@ -666,10 +384,10 @@ function oflc_update_build_observance_reading_set_data(?array $observanceDetail)
 
         $readingSetData[] = [
             'id' => $readingSetId,
-            'psalm' => oflc_update_clean_reading_text($readingSet['psalm'] ?? null, true),
-            'old_testament' => oflc_update_clean_reading_text($readingSet['old_testament'] ?? null),
-            'epistle' => oflc_update_clean_reading_text($readingSet['epistle'] ?? null),
-            'gospel' => oflc_update_clean_reading_text($readingSet['gospel'] ?? null),
+            'psalm' => oflc_service_form_clean_reading_text($readingSet['psalm'] ?? null, true),
+            'old_testament' => oflc_service_form_clean_reading_text($readingSet['old_testament'] ?? null),
+            'epistle' => oflc_service_form_clean_reading_text($readingSet['epistle'] ?? null),
+            'gospel' => oflc_service_form_clean_reading_text($readingSet['gospel'] ?? null),
         ];
     }
 
@@ -869,8 +587,8 @@ function oflc_update_build_observance_catalog_payload(array $detailsById): array
             'name' => $name,
             'logic_key' => trim((string) ($detail['observance']['logic_key'] ?? '')),
             'latin_name' => trim((string) ($detail['observance']['latin_name'] ?? '')),
-            'color_display' => oflc_update_get_liturgical_color_display($detail['observance']['liturgical_color'] ?? null),
-            'color_class' => oflc_update_get_liturgical_color_text_class($detail['observance']['liturgical_color'] ?? null),
+            'color_display' => oflc_service_form_get_liturgical_color_display($detail['observance']['liturgical_color'] ?? null),
+            'color_class' => oflc_service_form_get_liturgical_color_text_class($detail['observance']['liturgical_color'] ?? null),
             'reading_sets' => oflc_update_build_observance_reading_set_data($detail),
         ];
 
@@ -972,119 +690,6 @@ function oflc_update_build_hymn_field_definitions(?array $serviceSettingDetail, 
     return $definitions;
 }
 
-function oflc_update_find_definition_index(array $definitions, string $slotName, int $sortOrder = 1): ?int
-{
-    foreach ($definitions as $definition) {
-        if ((string) ($definition['slot_name'] ?? '') === $slotName && (int) ($definition['sort_order'] ?? 1) === $sortOrder) {
-            return (int) ($definition['index'] ?? 0);
-        }
-    }
-
-    return null;
-}
-
-function oflc_update_find_definition_index_by_display_order(array $definitions, int $displaySortOrder): ?int
-{
-    if ($displaySortOrder <= 0) {
-        return null;
-    }
-
-    foreach ($definitions as $definition) {
-        if ((int) ($definition['index'] ?? 0) === $displaySortOrder) {
-            return $displaySortOrder;
-        }
-    }
-
-    return null;
-}
-
-function oflc_update_normalize_hymn_slot_name(string $slotName): string
-{
-    if ($slotName === 'Processional Hymn') {
-        return 'Opening Hymn';
-    }
-
-    if ($slotName === 'Recessional Hymn') {
-        return 'Closing Hymn';
-    }
-
-    return $slotName;
-}
-
-function oflc_update_build_hymn_editor_state(array $definitions, array $usageRows): array
-{
-    $hymns = [];
-    $order = [];
-    foreach ($definitions as $definition) {
-        $definitionIndex = (int) ($definition['index'] ?? 0);
-        if ($definitionIndex <= 0) {
-            continue;
-        }
-
-        $hymns[$definitionIndex] = '';
-        $order[] = 'base:' . $definitionIndex;
-    }
-
-    $state = [
-        'hymns' => $hymns,
-        'stanzas' => [],
-        'extra_rows' => [],
-        'order' => $order,
-        'next_extra_id' => 1,
-    ];
-    $slotOccurrenceCounts = [];
-    $definitionCount = count($definitions);
-    $canRepairOtherHymnRowsByPosition = $definitionCount > 0 && (oflc_hymn_layout_get_mode($definitions) === 'generic' || count($usageRows) <= $definitionCount);
-
-    foreach ($usageRows as $row) {
-        $slotName = oflc_update_normalize_hymn_slot_name(trim((string) ($row['slot_name'] ?? '')));
-        $displaySortOrder = (int) ($row['sort_order'] ?? 0);
-        $label = oflc_service_db_format_hymn_label($row);
-        $targetIndex = null;
-
-        if ($label === '') {
-            continue;
-        }
-
-        if ($slotName !== '' && $slotName !== 'Other Hymn') {
-            $slotOccurrenceCounts[$slotName] = ($slotOccurrenceCounts[$slotName] ?? 0) + 1;
-            $targetIndex = oflc_update_find_definition_index($definitions, $slotName, $slotOccurrenceCounts[$slotName]);
-            if ($targetIndex === null) {
-                $targetIndex = oflc_update_find_definition_index($definitions, $slotName, 1);
-            }
-        } elseif ($canRepairOtherHymnRowsByPosition) {
-            $targetIndex = oflc_update_find_definition_index_by_display_order($definitions, $displaySortOrder);
-        }
-
-        if ($targetIndex !== null && isset($state['hymns'][$targetIndex]) && $state['hymns'][$targetIndex] === '') {
-            $state['hymns'][$targetIndex] = $label;
-            $state['stanzas'][$targetIndex] = oflc_update_normalize_stanza_text($row['stanzas'] ?? '');
-            continue;
-        }
-
-        $extraKey = 'extra:' . $state['next_extra_id'];
-        $state['next_extra_id']++;
-        $state['extra_rows'][] = [
-            'key' => $extraKey,
-            'value' => $label,
-            'slot_name' => $slotName === 'Distribution Hymn' ? 'Distribution Hymn' : 'Other Hymn',
-            'stanzas' => oflc_update_normalize_stanza_text($row['stanzas'] ?? ''),
-        ];
-        if ($displaySortOrder > 0) {
-            array_splice(
-                $state['order'],
-                min(max($displaySortOrder - 1, 0), count($state['order'])),
-                0,
-                [$extraKey]
-            );
-        } else {
-            $state['order'][] = $extraKey;
-        }
-    }
-
-    return $state;
-}
-
 function oflc_update_build_form_state_from_service(
     array $service,
     array $usageRows,
@@ -1094,7 +699,7 @@ function oflc_update_build_form_state_from_service(
 ): array
 {
     $definitions = oflc_update_build_hymn_field_definitions($serviceSettingDetail, $hymnSlots);
-    $hymnState = oflc_update_build_hymn_editor_state($definitions, $usageRows);
+    $hymnState = oflc_service_form_build_hymn_editor_state($definitions, $usageRows);
 
     return [
         'service_date' => trim((string) ($service['service_date'] ?? '')),
@@ -1476,24 +1081,10 @@ function oflc_update_build_group_edit_targets(array $group): array
     ];
 }
 
-function oflc_update_resolve_hymn_id(string $value, array $lookupByKey): ?int
-{
-    $value = trim($value);
-    if ($value === '') {
-        return null;
-    }
-
-    if (!isset($lookupByKey[$value]) || (int) $lookupByKey[$value] <= 0) {
-        return null;
-    }
-
-    return (int) $lookupByKey[$value];
-}
-
 $requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 $serviceSettings = oflc_service_db_fetch_service_settings($pdo);
-$serviceSettingCatalogPayload = oflc_update_build_service_setting_catalog_payload($serviceSettings);
+$serviceSettingCatalogPayload = oflc_service_form_build_service_setting_catalog_payload($serviceSettings);
 $serviceSettingsById = [];
 foreach ($serviceSettings as $serviceSetting) {
     $serviceSettingsById[(string) $serviceSetting['id']] = $serviceSetting;
@@ -1507,7 +1098,7 @@ $allLeadersByLastName = oflc_update_build_leader_lookup($allLeaders);
 $hymnCatalog = oflc_service_db_fetch_hymn_catalog($pdo);
 $allHymnCatalog = oflc_service_db_fetch_hymn_catalog($pdo, true);
 $smallCatechismOptions = oflc_service_db_fetch_small_catechism_options($pdo);
-$smallCatechismLookup = oflc_update_build_small_catechism_lookup($smallCatechismOptions);
+$smallCatechismLookup = oflc_service_form_build_small_catechism_lookup($smallCatechismOptions);
 $passionReadingOptions = oflc_service_db_fetch_passion_reading_options($pdo);
 $passionReadingById = [];
 foreach ($passionReadingOptions as $passionReadingOption) {
@@ -1526,9 +1117,9 @@ $hymnFillTemplates = oflc_service_db_fetch_hymn_fill_templates(
     $pdo,
     $serviceSettingsById,
     $hymnSlots,
-    'oflc_update_normalize_stanza_text',
+    'oflc_service_form_normalize_stanza_text',
     'oflc_update_build_hymn_field_definitions',
-    'oflc_update_build_hymn_editor_state'
+    'oflc_service_form_build_hymn_editor_state'
 );
 
 $formStateByServiceId = [];
@@ -1569,16 +1160,16 @@ if ($hasExplicitRangeFilters) {
 
 if ($requestMethod === 'POST') {
     if (isset($_POST['update_service_filters'])) {
-        $selectedRubricYear = oflc_update_request_value($_POST, 'rubric_year', $selectedRubricYear);
-        $filterStartInput = oflc_update_request_value($_POST, 'start_date', $filterStartInput);
-        $filterEndInput = oflc_update_request_value($_POST, 'end_date', $filterEndInput);
-        $sortOrderInput = strtolower(oflc_update_request_value($_POST, 'sort_order', $sortOrder));
+        $selectedRubricYear = oflc_service_form_request_value($_POST, 'rubric_year', $selectedRubricYear);
+        $filterStartInput = oflc_service_form_request_value($_POST, 'start_date', $filterStartInput);
+        $filterEndInput = oflc_service_form_request_value($_POST, 'end_date', $filterEndInput);
+        $sortOrderInput = strtolower(oflc_service_form_request_value($_POST, 'sort_order', $sortOrder));
     } else {
-        $selectedSearchTerm = oflc_update_request_value($_POST, 'return_search', $selectedSearchTerm);
-        $selectedRubricYear = oflc_update_request_value($_POST, 'return_rubric_year', $selectedRubricYear);
-        $filterStartInput = oflc_update_request_value($_POST, 'return_start_date', $filterStartInput);
-        $filterEndInput = oflc_update_request_value($_POST, 'return_end_date', $filterEndInput);
-        $sortOrderInput = strtolower(oflc_update_request_value($_POST, 'return_sort_order', $sortOrder));
+        $selectedSearchTerm = oflc_service_form_request_value($_POST, 'return_search', $selectedSearchTerm);
+        $selectedRubricYear = oflc_service_form_request_value($_POST, 'return_rubric_year', $selectedRubricYear);
+        $filterStartInput = oflc_service_form_request_value($_POST, 'return_start_date', $filterStartInput);
+        $filterEndInput = oflc_service_form_request_value($_POST, 'return_end_date', $filterEndInput);
+        $sortOrderInput = strtolower(oflc_service_form_request_value($_POST, 'return_sort_order', $sortOrder));
     }
     $sortOrder = $sortOrderInput === 'asc' ? 'asc' : 'desc';
 }
@@ -1667,26 +1258,26 @@ if ($requestMethod === 'POST' && isset($_POST['preview_update_service'])) {
 
     if ($serviceId > 0) {
         $submittedState = [
-            'service_date' => oflc_update_request_value($_POST, 'service_date'),
-            'observance_id' => oflc_update_request_value($_POST, 'observance_id'),
-            'observance_name' => oflc_update_request_value($_POST, 'observance_name'),
-            'new_observance_color' => oflc_update_request_value($_POST, 'new_observance_color'),
-            'service_setting' => oflc_update_request_value($_POST, 'service_setting'),
-            'service_setting_name' => oflc_update_request_value($_POST, 'service_setting_name'),
-            'selected_reading_set_id' => oflc_update_request_value($_POST, 'selected_reading_set_id'),
-            'selected_new_reading_set' => oflc_update_request_value($_POST, 'selected_new_reading_set'),
-            'selected_small_catechism_labels' => oflc_update_request_values($_POST, 'small_catechism_labels'),
-            'selected_passion_reading_id' => oflc_update_request_value($_POST, 'passion_reading_id'),
-            'selected_passion_reading_ids' => oflc_update_request_values($_POST, 'passion_reading_ids'),
+            'service_date' => oflc_service_form_request_value($_POST, 'service_date'),
+            'observance_id' => oflc_service_form_request_value($_POST, 'observance_id'),
+            'observance_name' => oflc_service_form_request_value($_POST, 'observance_name'),
+            'new_observance_color' => oflc_service_form_request_value($_POST, 'new_observance_color'),
+            'service_setting' => oflc_service_form_request_value($_POST, 'service_setting'),
+            'service_setting_name' => oflc_service_form_request_value($_POST, 'service_setting_name'),
+            'selected_reading_set_id' => oflc_service_form_request_value($_POST, 'selected_reading_set_id'),
+            'selected_new_reading_set' => oflc_service_form_request_value($_POST, 'selected_new_reading_set'),
+            'selected_small_catechism_labels' => oflc_service_form_request_values($_POST, 'small_catechism_labels'),
+            'selected_passion_reading_id' => oflc_service_form_request_value($_POST, 'passion_reading_id'),
+            'selected_passion_reading_ids' => oflc_service_form_request_values($_POST, 'passion_reading_ids'),
             'new_reading_sets' => oflc_service_normalize_new_reading_set_drafts($_POST),
-            'preacher' => oflc_update_request_value($_POST, 'preacher'),
-            'thursday_preacher' => oflc_update_request_value($_POST, 'thursday_preacher'),
+            'preacher' => oflc_service_form_request_value($_POST, 'preacher'),
+            'thursday_preacher' => oflc_service_form_request_value($_POST, 'thursday_preacher'),
             'selected_hymns' => [],
-            'selected_hymn_stanzas' => oflc_update_request_stanza_map($_POST, 'hymn_stanzas'),
+            'selected_hymn_stanzas' => oflc_service_form_request_stanza_map($_POST, 'hymn_stanzas'),
             'extra_hymn_rows' => oflc_update_normalize_extra_hymn_rows($_POST),
-            'hymn_row_order' => oflc_update_parse_hymn_row_order($_POST),
+            'hymn_row_order' => oflc_service_form_parse_hymn_row_order($_POST),
             'copy_to_previous_thursday' => isset($_POST['copy_to_previous_thursday']),
-            'link_action' => oflc_update_request_value($_POST, 'link_action'),
+            'link_action' => oflc_service_form_request_value($_POST, 'link_action'),
         ];
 
         $submittedState['selected_hymns'] = oflc_hymn_layout_read_submitted_hymns($_POST);
@@ -1723,26 +1314,26 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
     }
 
     $submittedState = [
-        'service_date' => oflc_update_request_value($_POST, 'service_date'),
-        'observance_id' => oflc_update_request_value($_POST, 'observance_id'),
-        'observance_name' => oflc_update_request_value($_POST, 'observance_name'),
-        'new_observance_color' => oflc_update_request_value($_POST, 'new_observance_color'),
-        'service_setting' => oflc_update_request_value($_POST, 'service_setting'),
-        'service_setting_name' => oflc_update_request_value($_POST, 'service_setting_name'),
-        'selected_reading_set_id' => oflc_update_request_value($_POST, 'selected_reading_set_id'),
-        'selected_new_reading_set' => oflc_update_request_value($_POST, 'selected_new_reading_set'),
-        'selected_small_catechism_labels' => oflc_update_request_values($_POST, 'small_catechism_labels'),
-        'selected_passion_reading_id' => oflc_update_request_value($_POST, 'passion_reading_id'),
-        'selected_passion_reading_ids' => oflc_update_request_values($_POST, 'passion_reading_ids'),
+        'service_date' => oflc_service_form_request_value($_POST, 'service_date'),
+        'observance_id' => oflc_service_form_request_value($_POST, 'observance_id'),
+        'observance_name' => oflc_service_form_request_value($_POST, 'observance_name'),
+        'new_observance_color' => oflc_service_form_request_value($_POST, 'new_observance_color'),
+        'service_setting' => oflc_service_form_request_value($_POST, 'service_setting'),
+        'service_setting_name' => oflc_service_form_request_value($_POST, 'service_setting_name'),
+        'selected_reading_set_id' => oflc_service_form_request_value($_POST, 'selected_reading_set_id'),
+        'selected_new_reading_set' => oflc_service_form_request_value($_POST, 'selected_new_reading_set'),
+        'selected_small_catechism_labels' => oflc_service_form_request_values($_POST, 'small_catechism_labels'),
+        'selected_passion_reading_id' => oflc_service_form_request_value($_POST, 'passion_reading_id'),
+        'selected_passion_reading_ids' => oflc_service_form_request_values($_POST, 'passion_reading_ids'),
         'new_reading_sets' => oflc_service_normalize_new_reading_set_drafts($_POST),
-        'preacher' => oflc_update_request_value($_POST, 'preacher'),
-        'thursday_preacher' => oflc_update_request_value($_POST, 'thursday_preacher'),
+        'preacher' => oflc_service_form_request_value($_POST, 'preacher'),
+        'thursday_preacher' => oflc_service_form_request_value($_POST, 'thursday_preacher'),
         'selected_hymns' => [],
-        'selected_hymn_stanzas' => oflc_update_request_stanza_map($_POST, 'hymn_stanzas'),
+        'selected_hymn_stanzas' => oflc_service_form_request_stanza_map($_POST, 'hymn_stanzas'),
         'extra_hymn_rows' => oflc_update_normalize_extra_hymn_rows($_POST),
-        'hymn_row_order' => oflc_update_parse_hymn_row_order($_POST),
+        'hymn_row_order' => oflc_service_form_parse_hymn_row_order($_POST),
         'copy_to_previous_thursday' => isset($_POST['copy_to_previous_thursday']),
-        'link_action' => oflc_update_request_value($_POST, 'link_action'),
+        'link_action' => oflc_service_form_request_value($_POST, 'link_action'),
     ];
 
     $submittedState['selected_hymns'] = oflc_hymn_layout_read_submitted_hymns($_POST);
@@ -1850,7 +1441,7 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
         ? $serviceSettingsById[$serviceSettingId]
         : null;
     if ($serviceSettingDetail === null && $serviceSettingName !== '') {
-        $serviceSettingDetail = oflc_update_find_service_setting_detail($serviceSettings, $serviceSettingName);
+        $serviceSettingDetail = oflc_service_form_find_service_setting_detail($serviceSettings, $serviceSettingName);
         if ($serviceSettingDetail !== null) {
             $serviceSettingId = (string) ($serviceSettingDetail['id'] ?? '');
             $submittedState['service_setting'] = $serviceSettingId;
@@ -1939,8 +1530,8 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
     $passionReadingId = $passionReadingIds !== [] ? $passionReadingIds[0] : null;
 
     $submittedObservanceName = trim((string) ($observanceDetail['observance']['name'] ?? $observanceName));
-    $isAdventMidweek = oflc_update_is_advent_midweek_observance_name($submittedObservanceName);
-    $isLentMidweek = oflc_update_is_lent_midweek_observance_name($submittedObservanceName);
+    $isAdventMidweek = oflc_service_form_is_advent_midweek_observance_name($submittedObservanceName);
+    $isLentMidweek = oflc_service_form_is_lent_midweek_observance_name($submittedObservanceName);
 
     if (!$isAdventMidweek && !$isLentMidweek) {
         $smallCatechismId = null;
@@ -2106,7 +1697,7 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
             'label' => 'Additional hymn',
             'value' => trim((string) ($extraHymnRow['value'] ?? '')),
             'slot_name' => trim((string) ($extraHymnRow['slot_name'] ?? 'Other Hymn')),
-            'stanzas' => oflc_update_normalize_stanza_text($extraHymnRow['stanzas'] ?? ''),
+            'stanzas' => oflc_service_form_normalize_stanza_text($extraHymnRow['stanzas'] ?? ''),
         ];
     }
 
@@ -2138,7 +1729,7 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
             continue;
         }
 
-        $hymnId = oflc_update_resolve_hymn_id($hymnValue, $hymnLookupByKey);
+        $hymnId = oflc_service_form_resolve_hymn_id($hymnValue, $hymnLookupByKey);
         if ($hymnId === null) {
             $errors[] = trim((string) ($row['label'] ?? 'Hymn')) . ' must match a hymn from the suggestions.';
             continue;
@@ -2162,7 +1753,7 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
             'hymn_id' => $hymnId,
             'slot_id' => (int) $hymnSlots[$slotName]['id'],
             'sort_order' => $displayPosition + 1,
-            'stanzas' => oflc_update_normalize_stanza_text($row['stanzas'] ?? ''),
+            'stanzas' => oflc_service_form_normalize_stanza_text($row['stanzas'] ?? ''),
         ];
     }
 
@@ -2494,7 +2085,7 @@ include 'includes/header.php';
             $primaryService = $group[0];
             $editTargets = oflc_update_build_group_edit_targets($group);
             $combinedDate = oflc_update_format_combined_service_date($group);
-            $colorClass = oflc_update_get_liturgical_color_text_class($primaryService['liturgical_color'] ?? null);
+            $colorClass = oflc_service_form_get_liturgical_color_text_class($primaryService['liturgical_color'] ?? null);
             $observanceName = trim((string) ($primaryService['observance_name'] ?? ''));
             $summaryDate = $combinedDate !== '' ? $combinedDate : 'Undated service';
             $summaryObservance = $observanceName !== '' ? $observanceName : 'Unassigned observance';
@@ -2598,7 +2189,7 @@ include 'includes/header.php';
                             ? $serviceSettingsById[$selectedServiceSetting]
                             : null;
                         if ($selectedServiceSettingDetail === null && $selectedServiceSettingName !== '') {
-                            $selectedServiceSettingDetail = oflc_update_find_service_setting_detail($serviceSettings, $selectedServiceSettingName);
+                            $selectedServiceSettingDetail = oflc_service_form_find_service_setting_detail($serviceSettings, $selectedServiceSettingName);
                             if ($selectedServiceSettingDetail !== null) {
                                 $selectedServiceSetting = (string) ($selectedServiceSettingDetail['id'] ?? '');
                                 $formState['service_setting'] = $selectedServiceSetting;
@@ -2626,8 +2217,8 @@ include 'includes/header.php';
                             $selectedOptionDetail = oflc_service_fetch_observance_detail_by_name($pdo, (string) $formState['observance_name']);
                         }
                         $serviceCardColorClass = $selectedOptionDetail !== null
-                            ? oflc_update_get_liturgical_color_text_class($selectedOptionDetail['observance']['liturgical_color'] ?? null)
-                            : oflc_update_get_liturgical_color_text_class($displayService['liturgical_color'] ?? null);
+                            ? oflc_service_form_get_liturgical_color_text_class($selectedOptionDetail['observance']['liturgical_color'] ?? null)
+                            : oflc_service_form_get_liturgical_color_text_class($displayService['liturgical_color'] ?? null);
                         $serviceDateObject = DateTimeImmutable::createFromFormat('Y-m-d', $formDate);
                         $selectedReadingSetId = oflc_update_resolve_selected_reading_set_id_for_detail(
                             $selectedOptionDetail,
@@ -2657,7 +2248,7 @@ include 'includes/header.php';
                             }
                         }
                         $selectedLatinName = trim((string) ($selectedOptionDetail['observance']['latin_name'] ?? ''));
-                        $selectedColorDisplay = oflc_update_get_liturgical_color_display($selectedOptionDetail['observance']['liturgical_color'] ?? null);
+                        $selectedColorDisplay = oflc_service_form_get_liturgical_color_display($selectedOptionDetail['observance']['liturgical_color'] ?? null);
                         $hasPostedState = isset($formStateByServiceId[$serviceId]);
                         $copyToPreviousThursday = $showPreviousThursdayToggle
                             ? ($hasPostedState ? (bool) ($formState['copy_to_previous_thursday'] ?? false) : $originalCopyToPreviousThursday)
@@ -2703,9 +2294,9 @@ include 'includes/header.php';
                         }
                         $selectedObservanceName = trim((string) ($formState['observance_name'] ?? ''));
                         $activeObservanceName = trim((string) ($selectedOptionDetail['observance']['name'] ?? $selectedObservanceName));
-                        $showSmallCatechismDropdown = oflc_update_is_advent_midweek_observance_name($activeObservanceName) || oflc_update_is_lent_midweek_observance_name($activeObservanceName);
-                        $showPassionReadingDropdown = oflc_update_is_lent_midweek_observance_name($activeObservanceName);
-                        $filteredPassionReadingOptions = oflc_update_filter_passion_reading_options_for_service_date($passionReadingOptions, $serviceDateObject instanceof DateTimeImmutable ? $serviceDateObject : null);
+                        $showSmallCatechismDropdown = oflc_service_form_is_advent_midweek_observance_name($activeObservanceName) || oflc_service_form_is_lent_midweek_observance_name($activeObservanceName);
+                        $showPassionReadingDropdown = oflc_service_form_is_lent_midweek_observance_name($activeObservanceName);
+                        $filteredPassionReadingOptions = oflc_service_form_filter_passion_reading_options_for_service_date($passionReadingOptions, $serviceDateObject instanceof DateTimeImmutable ? $serviceDateObject : null);
                         if (($formState['selected_passion_reading_ids'] ?? []) === [] && ($displayService['id'] ?? 0) > 0) {
                             $formState['selected_passion_reading_ids'] = array_map('strval', $passionReadingIdsByService[(int) ($displayService['id'] ?? 0)] ?? []);
                         }

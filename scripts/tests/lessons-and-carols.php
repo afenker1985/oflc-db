@@ -2,8 +2,10 @@
 declare(strict_types=1);
 require __DIR__ . '/../../includes/hymn_layout.php';
 require __DIR__ . '/../../includes/db/service-db-read.php';
+require __DIR__ . '/../../includes/service_form/request.php';
+require __DIR__ . '/../../includes/service_form/hymn_editor.php';
 $source = file_get_contents(__DIR__ . '/../../update-service.php');
-foreach (['oflc_update_normalize_stanza_text', 'oflc_update_build_hymn_field_definitions', 'oflc_update_find_definition_index', 'oflc_update_find_definition_index_by_display_order', 'oflc_update_normalize_hymn_slot_name', 'oflc_update_build_hymn_editor_state'] as $name) {
+foreach (['oflc_update_build_hymn_field_definitions'] as $name) {
     $start = strpos($source, 'function ' . $name . '(');
     $end = strpos($source, "\nfunction ", $start + 1);
     eval(substr($source, $start, $end - $start));
@@ -28,10 +30,10 @@ $usage = [];
 foreach ($canonical as $i => $row) {
     $usage[] = ['hymn_number' => $row['value'], 'slot_name' => $row['slot_name'], 'sort_order' => $i + 1, 'stanzas' => $row['stanzas']];
 }
-$state = oflc_update_build_hymn_editor_state($definitions, $usage);
+$state = oflc_service_form_build_hymn_editor_state($definitions, $usage);
 check($state['hymns'] === $submitted, 'Saved rows did not reload into the ten base fields.');
 check($state['stanzas'][10] === '1–3', 'Tenth hymn stanzas were lost.');
 $usage[] = ['hymn_number' => '387', 'slot_name' => 'Other Hymn', 'sort_order' => 11];
-$state = oflc_update_build_hymn_editor_state($definitions, $usage);
+$state = oflc_service_form_build_hymn_editor_state($definitions, $usage);
 check($state['hymns'] === $submitted && count($state['extra_rows']) === 1, 'Legacy eleventh hymn must remain an extra row without displacing the first ten.');
 echo "PASS: ten-hymn submission, save-row construction, reload, stanzas, DS2 layout, and legacy eleventh hymn.\n";

@@ -1194,8 +1194,8 @@ function oflc_update_build_service_option_data(PDO $pdo, string $selectedDate, s
                     continue;
                 }
 
-                $festivalName = $logicKeyNameMap[$logicKey] ?? oflc_update_humanize_logic_key($logicKey);
-                $festivalDayLabel = $weekdayDate instanceof DateTimeImmutable ? oflc_update_format_short_weekday($weekdayDate) : '';
+                $festivalName = $logicKeyNameMap[$logicKey] ?? oflc_service_form_humanize_logic_key($logicKey);
+                $festivalDayLabel = $weekdayDate instanceof DateTimeImmutable ? oflc_service_form_format_short_weekday($weekdayDate) : '';
                 $festivalCalendarDayLabel = $weekdayDate instanceof DateTimeImmutable ? $weekdayDate->format('n/j') : $entry['date'];
                 $feastChoices[$logicKey] = [
                     'logic_key' => $logicKey,
@@ -1208,7 +1208,7 @@ function oflc_update_build_service_option_data(PDO $pdo, string $selectedDate, s
 
             if ($entry['is_sunday']) {
                 foreach ($movableKeys as $logicKey) {
-                    $sundayName = $logicKeyNameMap[$logicKey] ?? oflc_update_humanize_logic_key($logicKey);
+                    $sundayName = $logicKeyNameMap[$logicKey] ?? oflc_service_form_humanize_logic_key($logicKey);
                     $sundayChoices[$logicKey] = [
                         'logic_key' => $logicKey,
                         'is_sunday' => true,
