@@ -29,6 +29,7 @@ $database_nav_items = [
     ['href' => 'leaders.php', 'label' => 'Leaders'],
     ['href' => 'church-year.php', 'label' => 'Church Year'],
     ['href' => 'schedule-year.php', 'label' => 'Schedule Year'],
+    ['href' => 'catechism.php', 'label' => 'Small Catechism'],
 ];
 
 foreach ($nav_dropdowns as &$nav_dropdown_items) {
