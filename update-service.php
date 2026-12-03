@@ -3054,8 +3054,8 @@ $serviceObservanceDropdownJsVersion = filemtime(__DIR__ . '/js/service-observanc
         return ((year - 2025) % 4 + 4) % 4 + 1;
     }
 
-    function getReadingSetDefaultId(readingSets) {
-        var serviceDateValue = String(serviceDateInput && serviceDateInput.value ? serviceDateInput.value : '').trim();
+    function getReadingSetDefaultId(readingSets, serviceDateValue) {
+        serviceDateValue = String(serviceDateValue || '').trim();
         var normalizedReadingSets = Array.prototype.filter.call(readingSets || [], function (readingSet) {
             return !!(readingSet && readingSet.id);
         });
@@ -5115,7 +5115,7 @@ $serviceObservanceDropdownJsVersion = filemtime(__DIR__ . '/js/service-observanc
             }
 
             if (selectedReadingSetId === '') {
-                defaultReadingSetId = getReadingSetDefaultId(readingSets);
+                defaultReadingSetId = getReadingSetDefaultId(readingSets, serviceDateInput ? serviceDateInput.value : '');
                 if (defaultReadingSetId !== '') {
                     selectedReadingSetId = defaultReadingSetId;
                     form.setAttribute('data-selected-reading-set-id', selectedReadingSetId);
