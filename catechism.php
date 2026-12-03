@@ -64,7 +64,8 @@ function oflc_catechism_validate(array $fields): ?string
     if ($fields['chief_part_id'] < 1 || $fields['question_order'] < 1) {
         return 'Part number and order must be 1 or higher.';
     }
-    if (mb_strlen($fields['chief_part']) > 100 || mb_strlen($fields['question']) > 255 || mb_strlen($fields['abbreviation']) > 20) {
+    $length = function_exists('mb_strlen') ? 'mb_strlen' : 'strlen';
+    if ($length($fields['chief_part']) > 100 || $length($fields['question']) > 255 || $length($fields['abbreviation']) > 20) {
         return 'Chief part is limited to 100 characters, question to 255 and abbreviation to 20.';
     }
 
@@ -167,7 +168,7 @@ foreach ($rows as $row) {
 }
 ksort($chiefParts);
 
-$nextPartId = $chiefParts === [] ? 1 : (int) array_key_last($chiefParts);
+$nextPartId = $chiefParts === [] ? 1 : (int) max(array_keys($chiefParts));
 
 function oflc_catechism_h($value): string
 {
