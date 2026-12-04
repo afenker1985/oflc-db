@@ -106,3 +106,13 @@
     font: italic 13px Arial, Helvetica, sans-serif;
     color: #555555;
 }
+
+.catechism-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+}
+
+.catechism-toolbar .catechism-save-all {
+    margin: 0;
+}

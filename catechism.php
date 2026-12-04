@@ -92,35 +92,85 @@ function oflc_catechism_redirect(string $type, string $message, ?int $focusId = 
     exit;
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $action = (string) ($_POST['action'] ?? '');
-    $id = (int) ($_POST['id'] ?? 0);
+function oflc_catechism_update_row(PDO $pdo, int $id, array $fields): void
+{
+    $statement = $pdo->prepare(
+        'UPDATE small_catechism_mysql
+         SET chief_part = :chief_part,
+             chief_part_id = :chief_part_id,
+             question = :question,
+             abbreviation = :abbreviation,
+             question_order = :question_order,
+             is_active = :is_active
+         WHERE id = :id'
+    );
+    $statement->execute($fields + ['id' => $id]);
+}
 
-    if ($id === OFLC_CATECHISM_PLACEHOLDER_ID) {
-        oflc_catechism_redirect('error', 'That row is reserved for the chapel schedule and cannot be changed here.');
-    }
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $submittedRows = isset($_POST['rows']) && is_array($_POST['rows']) ? $_POST['rows'] : [];
+    unset($submittedRows[OFLC_CATECHISM_PLACEHOLDER_ID]);
+    $id = 0;
 
     try {
-        if ($action === 'save' || $action === 'add') {
+        if (isset($_POST['save_all'])) {
+            $rowsToSave = [];
+            foreach ($submittedRows as $rowId => $rowData) {
+                $rowId = (int) $rowId;
+                if ($rowId <= 0 || !is_array($rowData)) {
+                    continue;
+                }
+                $fields = oflc_catechism_read_fields($rowData);
+                $error = oflc_catechism_validate($fields);
+                if ($error !== null) {
+                    oflc_catechism_redirect('error', 'Nothing was saved. Row "' . ($fields['question'] !== '' ? $fields['question'] : '#' . $rowId) . '": ' . $error, $rowId);
+                }
+                $rowsToSave[$rowId] = $fields;
+            }
+
+            $pdo->beginTransaction();
+            foreach ($rowsToSave as $rowId => $fields) {
+                oflc_catechism_update_row($pdo, $rowId, $fields);
+            }
+            $pdo->commit();
+            oflc_catechism_redirect('success', 'Saved all ' . count($rowsToSave) . ' catechism parts.');
+        }
+
+        if (isset($_POST['save_row'])) {
+            $id = (int) $_POST['save_row'];
+            if (!isset($submittedRows[$id]) || !is_array($submittedRows[$id])) {
+                oflc_catechism_redirect('error', 'That row could not be found.');
+            }
+            $fields = oflc_catechism_read_fields($submittedRows[$id]);
+            $error = oflc_catechism_validate($fields);
+            if ($error !== null) {
+                oflc_catechism_redirect('error', $error, $id);
+            }
+            oflc_catechism_update_row($pdo, $id, $fields);
+            oflc_catechism_redirect('success', 'Saved "' . $fields['question'] . '".', $id);
+        }
+
+        if (isset($_POST['delete_row'])) {
+            $id = (int) $_POST['delete_row'];
+            if ($id === OFLC_CATECHISM_PLACEHOLDER_ID) {
+                oflc_catechism_redirect('error', 'That row is reserved for the chapel schedule and cannot be changed here.');
+            }
+            $serviceUses = oflc_catechism_fetch_usage_counts($pdo, 'service_small_catechism_db', 'service_id')[$id] ?? 0;
+            $chapelUses = oflc_catechism_fetch_usage_counts($pdo, 'chapel_small_catechism_usage_db', 'chapel_schedule_id')[$id] ?? 0;
+            if ($serviceUses > 0 || $chapelUses > 0) {
+                oflc_catechism_redirect('error', 'This part is used by services or chapel weeks, so it cannot be deleted. Uncheck Active instead.', $id);
+            }
+
+            $statement = $pdo->prepare('DELETE FROM small_catechism_mysql WHERE id = :id');
+            $statement->execute(['id' => $id]);
+            oflc_catechism_redirect('success', 'Deleted the catechism part.');
+        }
+
+        if ((string) ($_POST['action'] ?? '') === 'add') {
             $fields = oflc_catechism_read_fields($_POST);
             $error = oflc_catechism_validate($fields);
             if ($error !== null) {
-                oflc_catechism_redirect('error', $error, $action === 'save' ? $id : null);
-            }
-
-            if ($action === 'save') {
-                $statement = $pdo->prepare(
-                    'UPDATE small_catechism_mysql
-                     SET chief_part = :chief_part,
-                         chief_part_id = :chief_part_id,
-                         question = :question,
-                         abbreviation = :abbreviation,
-                         question_order = :question_order,
-                         is_active = :is_active
-                     WHERE id = :id'
-                );
-                $statement->execute($fields + ['id' => $id]);
-                oflc_catechism_redirect('success', 'Saved "' . $fields['question'] . '".', $id);
+                oflc_catechism_redirect('error', $error);
             }
 
             $newId = oflc_catechism_next_id($pdo);
@@ -133,19 +183,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $statement->execute($fields + ['id' => $newId]);
             oflc_catechism_redirect('success', 'Added "' . $fields['question'] . '".', $newId);
         }
-
-        if ($action === 'delete') {
-            $serviceUses = oflc_catechism_fetch_usage_counts($pdo, 'service_small_catechism_db', 'service_id')[$id] ?? 0;
-            $chapelUses = oflc_catechism_fetch_usage_counts($pdo, 'chapel_small_catechism_usage_db', 'chapel_schedule_id')[$id] ?? 0;
-            if ($serviceUses > 0 || $chapelUses > 0) {
-                oflc_catechism_redirect('error', 'This part is used by services or chapel weeks, so it cannot be deleted. Uncheck Active instead.', $id);
-            }
-
-            $statement = $pdo->prepare('DELETE FROM small_catechism_mysql WHERE id = :id');
-            $statement->execute(['id' => $id]);
-            oflc_catechism_redirect('success', 'Deleted the catechism part.');
-        }
     } catch (PDOException $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log('Catechism save failed: ' . $exception->getMessage());
         oflc_catechism_redirect('error', 'The database rejected that change. Nothing was saved.', $id > 0 ? $id : null);
     }
@@ -189,7 +230,7 @@ include 'includes/header.php';
 <div class="catechism-page">
 <h3>Small Catechism</h3>
 
-<p class="catechism-rubric">Edit a row and press Save. Unchecking Active hides a part from the service and chapel pickers without removing it from past services.</p>
+<p class="catechism-rubric">Edit any rows and press Save All, or Save on a single row. Unchecking Active hides a part from the service and chapel pickers without removing it from past services.</p>
 
 <?php if (is_array($flash)): ?>
     <div class="catechism-message catechism-message-<?php echo $flash['type'] === 'success' ? 'success' : 'error'; ?>" role="status">
@@ -202,6 +243,11 @@ include 'includes/header.php';
         <option value="<?php echo oflc_catechism_h($chiefPart); ?>"></option>
     <?php endforeach; ?>
 </datalist>
+
+<form method="post" action="catechism.php" id="catechism-edit-form">
+<div class="catechism-toolbar">
+    <button type="submit" name="save_all" value="1" class="add-hymn-button catechism-save-all">Save All</button>
+</div>
 
 <div class="catechism-head" aria-hidden="true">
     <div>Part #</div>
@@ -228,28 +274,29 @@ include 'includes/header.php';
             $usedServices = $serviceUsage[$rowId] ?? 0;
             $usedChapel = $chapelUsage[$rowId] ?? 0;
             $inUse = $usedServices > 0 || $usedChapel > 0;
+            $namePrefix = 'rows[' . $rowId . ']';
             ?>
-            <form method="post" action="catechism.php" class="catechism-row<?php echo (int) $row['is_active'] === 1 ? '' : ' is-inactive'; ?>" id="catechism-row-<?php echo $rowId; ?>">
-                <input type="hidden" name="id" value="<?php echo $rowId; ?>">
-                <input type="number" name="chief_part_id" min="1" value="<?php echo (int) $row['chief_part_id']; ?>" aria-label="Part number" required>
-                <input type="text" name="chief_part" maxlength="100" list="catechism-chief-parts" value="<?php echo oflc_catechism_h($row['chief_part']); ?>" aria-label="Chief part" required>
-                <input type="text" name="question" maxlength="255" value="<?php echo oflc_catechism_h($row['question']); ?>" aria-label="Question" required>
-                <input type="text" name="abbreviation" maxlength="20" value="<?php echo oflc_catechism_h($row['abbreviation']); ?>" aria-label="Abbreviation" required>
-                <input type="number" name="question_order" min="1" value="<?php echo (int) $row['question_order']; ?>" aria-label="Order" required>
-                <label class="catechism-active"><input type="checkbox" name="is_active" value="1" <?php echo (int) $row['is_active'] === 1 ? 'checked' : ''; ?> aria-label="Active"></label>
+            <div class="catechism-row<?php echo (int) $row['is_active'] === 1 ? '' : ' is-inactive'; ?>" id="catechism-row-<?php echo $rowId; ?>">
+                <input type="number" name="<?php echo $namePrefix; ?>[chief_part_id]" min="1" value="<?php echo (int) $row['chief_part_id']; ?>" aria-label="Part number" required>
+                <input type="text" name="<?php echo $namePrefix; ?>[chief_part]" maxlength="100" list="catechism-chief-parts" value="<?php echo oflc_catechism_h($row['chief_part']); ?>" aria-label="Chief part" required>
+                <input type="text" name="<?php echo $namePrefix; ?>[question]" maxlength="255" value="<?php echo oflc_catechism_h($row['question']); ?>" aria-label="Question" required>
+                <input type="text" name="<?php echo $namePrefix; ?>[abbreviation]" maxlength="20" value="<?php echo oflc_catechism_h($row['abbreviation']); ?>" aria-label="Abbreviation" required>
+                <input type="number" name="<?php echo $namePrefix; ?>[question_order]" min="1" value="<?php echo (int) $row['question_order']; ?>" aria-label="Order" required>
+                <label class="catechism-active"><input type="checkbox" name="<?php echo $namePrefix; ?>[is_active]" value="1" <?php echo (int) $row['is_active'] === 1 ? 'checked' : ''; ?> aria-label="Active"></label>
                 <div class="catechism-used" title="<?php echo $usedServices; ?> services, <?php echo $usedChapel; ?> chapel weeks">
                     <?php echo $inUse ? $usedServices . ' / ' . $usedChapel : '—'; ?>
                 </div>
                 <div class="catechism-actions">
-                    <button type="submit" name="action" value="save" class="add-hymn-button">Save</button>
+                    <button type="submit" name="save_row" value="<?php echo $rowId; ?>" class="add-hymn-button">Save</button>
                     <?php if (!$inUse): ?>
-                        <button type="submit" name="action" value="delete" class="delete-hymn-button" formnovalidate onclick="return confirm('Delete this catechism part? This cannot be undone.');">Delete</button>
+                        <button type="submit" name="delete_row" value="<?php echo $rowId; ?>" class="delete-hymn-button" formnovalidate onclick="return confirm('Delete this catechism part? This cannot be undone.');">Delete</button>
                     <?php endif; ?>
                 </div>
-            </form>
+            </div>
         <?php endforeach; ?>
     </div>
 <?php endforeach; ?>
+</form>
 
 <h4 class="catechism-group-title">Add a part</h4>
 <form method="post" action="catechism.php" class="catechism-row catechism-add-row">
