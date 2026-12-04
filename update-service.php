@@ -1513,7 +1513,6 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
     $smallCatechismIds = array_values(array_unique(array_filter($smallCatechismIds, static function (int $id): bool {
         return $id > 0;
     })));
-    $smallCatechismId = $smallCatechismIds !== [] ? $smallCatechismIds[0] : null;
 
     $passionReadingIds = [];
     foreach ($submittedState['selected_passion_reading_ids'] as $selectedPassionReadingValue) {
@@ -1534,7 +1533,6 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
     $isLentMidweek = oflc_service_form_is_lent_midweek_observance_name($submittedObservanceName);
 
     if (!$isAdventMidweek && !$isLentMidweek) {
-        $smallCatechismId = null;
         $smallCatechismIds = [];
         $passionReadingId = null;
         $passionReadingIds = [];
@@ -1821,7 +1819,6 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
                     'service_date' => $targetServiceDates[$targetRowId] ?? ($serviceDateObject instanceof DateTimeImmutable ? $serviceDateObject->format('Y-m-d') : null),
                     'liturgical_calendar_id' => $liturgicalCalendarId,
                     'passion_reading_id' => $passionReadingId,
-                    'small_catechism_id' => $smallCatechismId,
                     'selected_reading_set_id' => $persistedSelectedReadingSetId,
                     'service_setting_id' => $serviceSettingId !== '' ? (int) $serviceSettingId : null,
                     'leader_id' => $targetLeaderId,
@@ -1848,7 +1845,6 @@ if ($requestMethod === 'POST' && isset($_POST['update_service']) && !isset($_POS
                     'service_date' => $newThursdayServiceDate,
                     'liturgical_calendar_id' => (int) ($persistedObservanceDetail['observance']['id'] ?? 0) ?: null,
                     'passion_reading_id' => $passionReadingId,
-                    'small_catechism_id' => $smallCatechismId,
                     'selected_reading_set_id' => $persistedSelectedReadingSetId,
                     'service_setting_id' => $serviceSettingId !== '' ? (int) $serviceSettingId : null,
                     'leader_id' => $hasExplicitThursdayLeader ? $thursdayLeaderId : $leaderId,

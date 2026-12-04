@@ -975,7 +975,6 @@ function oflc_service_db_fetch_update_services(PDO $pdo, string $sortOrder = 'as
             s.service_order,
             s.service_setting_id,
             s.leader_id,
-            s.small_catechism_id,
             s.passion_reading_id,
             s.selected_reading_set_id,
             s.copied_from_service_id,

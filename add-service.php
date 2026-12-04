@@ -864,7 +864,6 @@ if ($is_add_submit && $date_error === null) {
     $small_catechism_ids = array_values(array_unique(array_filter($small_catechism_ids, static function (int $id): bool {
         return $id > 0;
     })));
-    $small_catechism_id = $small_catechism_ids !== [] ? $small_catechism_ids[0] : null;
 
     $passion_reading_ids = [];
     foreach ($selected_passion_reading_ids as $selected_passion_reading_value) {
@@ -885,7 +884,6 @@ if ($is_add_submit && $date_error === null) {
     $is_lent_midweek = oflc_service_form_is_lent_midweek_observance_name($submitted_observance_name);
 
     if (!$is_advent_midweek && !$is_lent_midweek) {
-        $small_catechism_id = null;
         $small_catechism_ids = [];
         $passion_reading_id = null;
         $passion_reading_ids = [];
@@ -1057,7 +1055,6 @@ if ($is_add_submit && $date_error === null) {
                 $liturgical_calendar_id,
                 $passion_reading_id,
                 $passion_reading_ids,
-                $small_catechism_id,
                 $resolved_selected_reading_set_id,
                 $service_setting_id,
                 $today,
@@ -1069,7 +1066,6 @@ if ($is_add_submit && $date_error === null) {
                     'service_date' => $serviceDate,
                     'liturgical_calendar_id' => $liturgical_calendar_id,
                     'passion_reading_id' => $passion_reading_id,
-                    'small_catechism_id' => $small_catechism_id,
                     'selected_reading_set_id' => $resolved_selected_reading_set_id,
                     'service_setting_id' => $service_setting_id,
                     'leader_id' => $leaderId,
