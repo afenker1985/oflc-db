@@ -1,0 +1,17 @@
+# Block sensitive files and folders
+RedirectMatch 404 /\.git(/|$)
+RedirectMatch 404 /(config|ignore|tmp|update_log|scripts)(/|$)
+<FilesMatch "\.(csv|sql|log|txt|md|cjs|DS_Store)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# No directory listings
+Options -Indexes
+
+# Compress text responses
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
