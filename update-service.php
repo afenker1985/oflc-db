@@ -1113,14 +1113,6 @@ foreach ($serviceSettings as $serviceSetting) {
     $serviceId = (string) $serviceSetting['id'];
     $hymnFieldDefinitionsByService[$serviceId] = oflc_update_build_hymn_field_definitions($serviceSetting, $hymnSlots);
 }
-$hymnFillTemplates = oflc_service_db_fetch_hymn_fill_templates(
-    $pdo,
-    $serviceSettingsById,
-    $hymnSlots,
-    'oflc_service_form_normalize_stanza_text',
-    'oflc_update_build_hymn_field_definitions',
-    'oflc_service_form_build_hymn_editor_state'
-);
 
 $formStateByServiceId = [];
 $formErrorsByServiceId = [];
@@ -2577,7 +2569,8 @@ $serviceObservanceDropdownJsVersion = filemtime(__DIR__ . '/js/service-observanc
     var hymnLookupByKey = <?php echo json_encode($allHymnCatalog['lookup_by_key'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
     var hymnTunesById = <?php echo json_encode($allHymnCatalog['tune_by_id'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
     var hymnDefinitionsByService = <?php echo json_encode($hymnFieldDefinitionsByService, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
-    var hymnFillTemplates = <?php echo json_encode($hymnFillTemplates, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
+    var hymnFillTemplateCache = {};
+    var hymnFillTemplateRequests = {};
     var observanceCatalog = <?php echo json_encode($observanceCatalogPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
     var emptyReadingDrafts = <?php echo json_encode(array_values(oflc_service_normalize_new_reading_set_drafts([])), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
     var searchDataElement = null;
@@ -4659,6 +4652,52 @@ $serviceObservanceDropdownJsVersion = filemtime(__DIR__ . '/js/service-observanc
             fillHymnsSuggestionList.innerHTML = '';
         }
 
+        function loadHymnFillTemplates(cacheKey, query, onLoaded) {
+            var xhr;
+
+            if (hymnFillTemplateRequests[cacheKey]) {
+                return;
+            }
+            hymnFillTemplateRequests[cacheKey] = true;
+            xhr = new XMLHttpRequest();
+            xhr.open('GET', 'ajax/get_hymn_fill_templates.php?' + query, true);
+            xhr.onreadystatechange = function () {
+                var templates = null;
+
+                if (xhr.readyState !== 4) {
+                    return;
+                }
+                delete hymnFillTemplateRequests[cacheKey];
+                if (xhr.status === 200) {
+                    try {
+                        templates = JSON.parse(xhr.responseText);
+                    } catch (error) {
+                        templates = null;
+                    }
+                }
+                if (Object.prototype.toString.call(templates) === '[object Array]') {
+                    hymnFillTemplateCache[cacheKey] = templates;
+                    onLoaded();
+                }
+            };
+            xhr.send(null);
+        }
+
+        function getHymnFillTemplateSource(serviceSettingId, observanceId, observanceLogicKey, observanceName, onLoaded) {
+            var cacheKey = [serviceSettingId, observanceId, observanceLogicKey, observanceName].join('|');
+
+            if (Object.prototype.hasOwnProperty.call(hymnFillTemplateCache, cacheKey)) {
+                return hymnFillTemplateCache[cacheKey];
+            }
+            loadHymnFillTemplates(cacheKey, [
+                'service_setting_id=' + encodeURIComponent(String(serviceSettingId)),
+                'liturgical_calendar_id=' + encodeURIComponent(String(observanceId)),
+                'logic_key=' + encodeURIComponent(observanceLogicKey),
+                'observance_name=' + encodeURIComponent(observanceName)
+            ].join('&'), onLoaded);
+            return null;
+        }
+
         function populateFillHymnsOptions() {
             var matchingObservance = resolveObservanceDetail(observanceNameInput ? observanceNameInput.value : '', observanceSuggestionLookup);
             var serviceSettingDetail = findServiceSettingDetailByName(serviceSettingInput ? serviceSettingInput.value : '');
@@ -4670,13 +4709,23 @@ $serviceObservanceDropdownJsVersion = filemtime(__DIR__ . '/js/service-observanc
             var hasSelectedService = serviceSettingId > 0;
             var matchingOptions = [];
             var labelsSeen = {};
+            var templateSource;
 
             if (!fillHymnsLabelInput || !fillHymnsIdInput) {
                 return;
             }
 
             if (hasSelectedService) {
-                hymnFillTemplates.forEach(function (template) {
+                templateSource = getHymnFillTemplateSource(serviceSettingId, observanceId, observanceLogicKey, observanceName, populateFillHymnsOptions);
+                if (templateSource === null) {
+                    // Still loading: keep any current selection; this runs again once the templates arrive.
+                    fillHymnsLabelInput.disabled = true;
+                    if (fillHymnsButton) {
+                        fillHymnsButton.disabled = true;
+                    }
+                    return;
+                }
+                templateSource.forEach(function (template) {
                     var templateObservanceId = parseInt(template && template.liturgical_calendar_id ? template.liturgical_calendar_id : '0', 10);
                     var templateSettingId = parseInt(template && template.service_setting_id ? template.service_setting_id : '0', 10);
                     var templateLogicKey = String(template && template.observance_logic_key ? template.observance_logic_key : '').trim().toLowerCase();
@@ -4719,7 +4768,7 @@ $serviceObservanceDropdownJsVersion = filemtime(__DIR__ . '/js/service-observanc
         }
 
         function applyHymnFillTemplate(serviceId) {
-            var template = hymnFillTemplates.find(function (candidate) {
+            var template = matchingHymnFillTemplates.find(function (candidate) {
                 return String(candidate && candidate.id ? candidate.id : '') === String(serviceId || '');
             });
             var definitions;

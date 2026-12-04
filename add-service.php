@@ -15,6 +15,7 @@ require_once __DIR__ . '/includes/hymn_layout.php';
 require_once __DIR__ . '/includes/service_schedule_last_updated.php';
 require_once __DIR__ . '/includes/service_form/request.php';
 require_once __DIR__ . '/includes/service_form/hymn_editor.php';
+require_once __DIR__ . '/includes/service_form/hymn_field_definitions.php';
 require_once __DIR__ . '/includes/service_form/observances.php';
 
 function oflc_format_observance_label(array $observance): string
@@ -247,102 +248,6 @@ function oflc_get_default_selected_reading_set_id(?array $observance_detail, ?Da
     return (int) ($reading_sets[$default_index]['id'] ?? 0);
 }
 
-function oflc_build_hymn_field_definitions($selected_service_setting_detail, array $hymn_slots): array
-{
-    $abbreviation = trim((string) ($selected_service_setting_detail['abbreviation'] ?? ''));
-    $definitions = [];
-
-    $slot_label = static function (string $slot_name, string $fallback) use ($hymn_slots): string {
-        return isset($hymn_slots[$slot_name]['slot_name']) && trim((string) $hymn_slots[$slot_name]['slot_name']) !== ''
-            ? (string) $hymn_slots[$slot_name]['slot_name']
-            : $fallback;
-    };
-
-    if (in_array($abbreviation, ['DS1', 'DS2', 'DS3', 'DS4'], true)) {
-        $definitions[] = [
-            'index' => 1,
-            'label' => $slot_label('Opening Hymn', 'Opening Hymn'),
-            'slot_name' => 'Opening Hymn',
-            'sort_order' => 1,
-            'toggle_name' => null,
-            'toggle_label' => null,
-        ];
-        $definitions[] = [
-            'index' => 2,
-            'label' => $slot_label('Chief Hymn', 'Chief Hymn'),
-            'slot_name' => 'Chief Hymn',
-            'sort_order' => 1,
-            'toggle_name' => null,
-            'toggle_label' => null,
-        ];
-
-        for ($distribution_index = 3; $distribution_index <= 7; $distribution_index++) {
-            $definitions[] = [
-                'index' => $distribution_index,
-                'label' => $slot_label('Distribution Hymn', 'Distribution Hymn') . ' ' . ($distribution_index - 2),
-                'slot_name' => 'Distribution Hymn',
-                'sort_order' => $distribution_index - 2,
-                'toggle_name' => null,
-                'toggle_label' => null,
-            ];
-        }
-
-        $definitions[] = [
-            'index' => 8,
-            'label' => $slot_label('Closing Hymn', 'Closing Hymn'),
-            'slot_name' => 'Closing Hymn',
-            'sort_order' => 1,
-            'toggle_name' => null,
-            'toggle_label' => null,
-        ];
-
-        return $definitions;
-    }
-
-    if (in_array($abbreviation, ['Matins', 'Vespers'], true)) {
-        return [
-            [
-                'index' => 1,
-                'label' => $slot_label('Opening Hymn', 'Opening Hymn'),
-                'slot_name' => 'Opening Hymn',
-                'sort_order' => 1,
-                'toggle_name' => null,
-                'toggle_label' => null,
-            ],
-            [
-                'index' => 2,
-                'label' => $slot_label('Office Hymn', 'Office Hymn'),
-                'slot_name' => 'Office Hymn',
-                'sort_order' => 1,
-                'toggle_name' => null,
-                'toggle_label' => null,
-            ],
-            [
-                'index' => 3,
-                'label' => $slot_label('Closing Hymn', 'Closing Hymn'),
-                'slot_name' => 'Closing Hymn',
-                'sort_order' => 1,
-                'toggle_name' => null,
-                'toggle_label' => null,
-            ],
-        ];
-    }
-
-    $generic_hymn_count = oflc_hymn_layout_get_generic_hymn_count($abbreviation);
-
-    for ($index = 1; $index <= $generic_hymn_count; $index++) {
-        $definitions[] = [
-            'index' => $index,
-            'label' => $slot_label('Other Hymn', 'Other Hymn') . ' ' . $index,
-            'slot_name' => 'Other Hymn',
-            'sort_order' => $index,
-            'toggle_name' => null,
-            'toggle_label' => null,
-        ];
-    }
-
-    return $definitions;
-}
 
 $form_state_key = 'planning_form_state';
 $request_data = [];
@@ -435,7 +340,6 @@ $passion_reading_options = oflc_service_db_fetch_passion_reading_options($pdo);
 $hymn_slots = oflc_service_db_fetch_hymn_slots($pdo);
 $leaders = oflc_service_db_fetch_leaders($pdo);
 $leader_catalog_payload = oflc_build_leader_catalog_payload($leaders);
-$hymn_fill_templates = [];
 $service_settings_by_id = [];
 $small_catechism_by_id = [];
 $small_catechism_lookup = [];
@@ -456,15 +360,6 @@ $observance_catalog_payload = [
 foreach ($service_settings as $service_setting) {
     $service_settings_by_id[(string) $service_setting['id']] = $service_setting;
 }
-
-$hymn_fill_templates = oflc_service_db_fetch_hymn_fill_templates(
-    $pdo,
-    $service_settings_by_id,
-    $hymn_slots,
-    'oflc_service_form_normalize_stanza_text',
-    'oflc_build_hymn_field_definitions',
-    'oflc_service_form_build_hymn_editor_state'
-);
 
 foreach ($small_catechism_options as $small_catechism_option) {
     $small_catechism_id = (int) ($small_catechism_option['id'] ?? 0);
@@ -1167,7 +1062,6 @@ include 'includes/header.php';
         data-small-catechism-options="<?php echo htmlspecialchars(json_encode(array_values($small_catechism_options), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
         data-passion-reading-options="<?php echo htmlspecialchars(json_encode(array_values($passion_reading_options), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
         data-leader-catalog="<?php echo htmlspecialchars(json_encode($leader_catalog_payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
-        data-hymn-fill-templates="<?php echo htmlspecialchars(json_encode($hymn_fill_templates, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
         data-selected-small-catechism-labels="<?php echo htmlspecialchars(json_encode(array_values($selected_small_catechism_labels), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
         data-selected-passion-reading-ids="<?php echo htmlspecialchars(json_encode(array_values($selected_passion_reading_ids), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
         data-selected-passion-reading-id="<?php echo htmlspecialchars((string) $selected_passion_reading_id, ENT_QUOTES, 'UTF-8'); ?>"
@@ -1668,7 +1562,8 @@ window.oflcInitializePlannerUI = function (root) {
     var serviceSettingCatalog = { by_id: {}, name_lookup: {} };
     var leaderCatalog = { by_id: {}, name_lookup: {}, suggestions: [] };
     var observanceCatalog = { by_id: {}, name_lookup: {} };
-    var hymnFillTemplates = [];
+    var hymnFillTemplateCache = window.oflcHymnFillTemplateCache || (window.oflcHymnFillTemplateCache = {});
+    var hymnFillTemplateRequests = window.oflcHymnFillTemplateRequests || (window.oflcHymnFillTemplateRequests = {});
     var matchingHymnFillTemplates = [];
     var dateObservanceSuggestions = [];
     var allObservanceSuggestions = [];
@@ -2284,12 +2179,6 @@ window.oflcInitializePlannerUI = function (root) {
         readingDraftState = JSON.parse(form.getAttribute('data-initial-reading-editor') || '[]');
     } catch (error) {
         readingDraftState = [];
-    }
-
-    try {
-        hymnFillTemplates = JSON.parse(form.getAttribute('data-hymn-fill-templates') || '[]');
-    } catch (error) {
-        hymnFillTemplates = [];
     }
 
     try {
@@ -3363,6 +3252,52 @@ window.oflcInitializePlannerUI = function (root) {
         labelNode.textContent = String(label || '').trim() !== '' ? String(label) : 'Select matching service';
     }
 
+    function loadHymnFillTemplates(cacheKey, query, onLoaded) {
+        var xhr;
+
+        if (hymnFillTemplateRequests[cacheKey]) {
+            return;
+        }
+        hymnFillTemplateRequests[cacheKey] = true;
+        xhr = new XMLHttpRequest();
+        xhr.open('GET', 'ajax/get_hymn_fill_templates.php?' + query, true);
+        xhr.onreadystatechange = function () {
+            var templates = null;
+
+            if (xhr.readyState !== 4) {
+                return;
+            }
+            delete hymnFillTemplateRequests[cacheKey];
+            if (xhr.status === 200) {
+                try {
+                    templates = JSON.parse(xhr.responseText);
+                } catch (error) {
+                    templates = null;
+                }
+            }
+            if (Object.prototype.toString.call(templates) === '[object Array]') {
+                hymnFillTemplateCache[cacheKey] = templates;
+                onLoaded();
+            }
+        };
+        xhr.send(null);
+    }
+
+    function getHymnFillTemplateSource(serviceSettingId, observanceId, observanceLogicKey, observanceName, onLoaded) {
+        var cacheKey = [serviceSettingId, observanceId, observanceLogicKey, observanceName].join('|');
+
+        if (Object.prototype.hasOwnProperty.call(hymnFillTemplateCache, cacheKey)) {
+            return hymnFillTemplateCache[cacheKey];
+        }
+        loadHymnFillTemplates(cacheKey, [
+            'service_setting_id=' + encodeURIComponent(String(serviceSettingId)),
+            'liturgical_calendar_id=' + encodeURIComponent(String(observanceId)),
+            'logic_key=' + encodeURIComponent(observanceLogicKey),
+            'observance_name=' + encodeURIComponent(observanceName)
+        ].join('&'), onLoaded);
+        return null;
+    }
+
     function populateFillHymnsOptions() {
         var matchingObservance = resolveObservanceDetail(observanceInput.value);
         var serviceSettingDetail = findServiceSettingDetailByName(serviceSettingInput.value);
@@ -3374,13 +3309,23 @@ window.oflcInitializePlannerUI = function (root) {
         var hasSelectedService = serviceSettingId > 0;
         var matchingOptions = [];
         var labelsSeen = {};
+        var templateSource;
 
         if (!fillHymnsLabelInput || !fillHymnsIdInput) {
             return;
         }
 
         if (hasSelectedService) {
-            hymnFillTemplates.forEach(function (template) {
+            templateSource = getHymnFillTemplateSource(serviceSettingId, observanceId, observanceLogicKey, observanceName, populateFillHymnsOptions);
+            if (templateSource === null) {
+                // Still loading: keep any current selection; this runs again once the templates arrive.
+                fillHymnsLabelInput.disabled = true;
+                if (fillHymnsButton) {
+                    fillHymnsButton.disabled = true;
+                }
+                return;
+            }
+            templateSource.forEach(function (template) {
                 var templateObservanceId = parseInt(template && template.liturgical_calendar_id ? template.liturgical_calendar_id : '0', 10);
                 var templateSettingId = parseInt(template && template.service_setting_id ? template.service_setting_id : '0', 10);
                 var templateLogicKey = String(template && template.observance_logic_key ? template.observance_logic_key : '').trim().toLowerCase();
@@ -3423,7 +3368,7 @@ window.oflcInitializePlannerUI = function (root) {
     }
 
     function applyHymnFillTemplate(serviceId) {
-        var template = hymnFillTemplates.find(function (candidate) {
+        var template = matchingHymnFillTemplates.find(function (candidate) {
             return String(candidate && candidate.id ? candidate.id : '') === String(serviceId || '');
         });
         var definitions;

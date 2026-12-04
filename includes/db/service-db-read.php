@@ -435,16 +435,52 @@ function oflc_service_db_fetch_hymn_catalog(PDO $pdo, bool $includeInactive = fa
     ];
 }
 
-// Fetches recent services and their hymns as fill templates for the add-service form.
+// Fetches past services and their hymns as fill templates for the add/update service forms.
+// $filters narrows the result to one service setting and observance:
+// service_setting_id (required), liturgical_calendar_id, logic_key, observance_name.
 function oflc_service_db_fetch_hymn_fill_templates(
     PDO $pdo,
     array $serviceSettingsById,
     array $hymnSlots,
     callable $normalizeStanzaText,
     callable $buildHymnFieldDefinitions,
-    callable $buildHymnEditorState
+    callable $buildHymnEditorState,
+    array $filters = []
 ): array {
-    $stmt = $pdo->query(
+    $whereClauses = ['s.copied_from_service_id IS NULL'];
+    $params = [];
+
+    if ($filters !== []) {
+        $serviceSettingId = (int) ($filters['service_setting_id'] ?? 0);
+        if ($serviceSettingId <= 0) {
+            return [];
+        }
+        $whereClauses[] = 's.service_setting_id = :service_setting_id';
+        $params[':service_setting_id'] = $serviceSettingId;
+
+        $observanceClauses = [];
+        $liturgicalCalendarId = (int) ($filters['liturgical_calendar_id'] ?? 0);
+        if ($liturgicalCalendarId > 0) {
+            $observanceClauses[] = 's.liturgical_calendar_id = :liturgical_calendar_id';
+            $params[':liturgical_calendar_id'] = $liturgicalCalendarId;
+        }
+        $logicKey = strtolower(trim((string) ($filters['logic_key'] ?? '')));
+        if ($logicKey !== '') {
+            $observanceClauses[] = 'LOWER(TRIM(lc.logic_key)) = :logic_key';
+            $params[':logic_key'] = $logicKey;
+        }
+        $observanceName = strtolower(trim((string) ($filters['observance_name'] ?? '')));
+        if ($observanceName !== '') {
+            $observanceClauses[] = 'LOWER(TRIM(lc.name)) = :observance_name';
+            $params[':observance_name'] = $observanceName;
+        }
+        if ($observanceClauses === []) {
+            return [];
+        }
+        $whereClauses[] = '(' . implode(' OR ', $observanceClauses) . ')';
+    }
+
+    $stmt = $pdo->prepare(
         'SELECT
             s.id AS service_id,
             s.service_date,
@@ -473,9 +509,10 @@ function oflc_service_db_fetch_hymn_fill_templates(
             ON hs.id = hu.slot_id
          LEFT JOIN hymn_db h
             ON h.id = hu.hymn_id
-         WHERE s.copied_from_service_id IS NULL
+         WHERE ' . implode(' AND ', $whereClauses) . '
          ORDER BY s.service_date DESC, s.id DESC, hu.sort_order ASC, hu.id ASC'
     );
+    $stmt->execute($params);
 
     $templates = [];
     foreach ($stmt->fetchAll() as $row) {
